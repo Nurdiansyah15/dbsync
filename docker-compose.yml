@@ -1,0 +1,69 @@
+version: '3.8'
+
+services:
+  # Source Database (MySQL)
+  source_db:
+    image: mysql:8.0
+    container_name: dbsync_source
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: source_db
+    ports:
+      - "3310:3306"
+    volumes:
+      - source_data:/var/lib/mysql
+      - ./init-scripts/source:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-ppassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Destination Database (MySQL)
+  dest_db:
+    image: mysql:8.0
+    container_name: dbsync_dest
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: dest_db
+    ports:
+      - "3311:3306"
+    volumes:
+      - dest_data:/var/lib/mysql
+      - ./init-scripts/dest:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-ppassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Aplikasi DB Sync
+  dbsync_app:
+    build: .
+    container_name: dbsync_app
+    depends_on:
+      source_db:
+        condition: service_healthy
+      dest_db:
+        condition: service_healthy
+    environment:
+      SOURCE_DB_DRIVER: mysql
+      SOURCE_DB_HOST: source_db
+      SOURCE_DB_PORT: 3306
+      SOURCE_DB_USER: root
+      SOURCE_DB_PASS: password
+      SOURCE_DB_NAME: source_db
+      DEST_DB_DRIVER: mysql
+      DEST_DB_HOST: dest_db
+      DEST_DB_PORT: 3306
+      DEST_DB_USER: root
+      DEST_DB_PASS: password
+      DEST_DB_NAME: dest_db
+      JOB_INTERVAL_SECONDS: 30
+      QUERIES_PATH: /app/queries
+    volumes:
+      - ./queries:/app/queries
+
+volumes:
+  source_data:
+  dest_data:
